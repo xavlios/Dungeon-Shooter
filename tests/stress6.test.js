@@ -309,7 +309,7 @@
       if (menu.screen === 'title') continue;
       let song = s.doors.some((d) => d.sealed) && bossOf(s) ? 'boss' : 'floor';
       if (s.mode === 'dead') song = null;
-      if (menu.screen === 'main') song = 'menu';
+      if (menu.screen === 'main' || menu.screen === 'best') song = 'menu';
       assert.eq(page.sound.last('music'), song, `${where}: music`);
     }
     assert.ok(deaths > 0, 'nobody died');

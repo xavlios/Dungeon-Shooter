@@ -164,11 +164,11 @@
       return 16 + Math.ceil(ids.length / perRow) * ICON;
     }
 
-    // Breaks text into lines no wider than this; a single long word is left as it is.
-    function wrap(text, width) {
+    // Breaks text into lines no wider than this, at its gaps; a single long word is left as it is.
+    function wrap(text, width, gap = ' ') {
       const lines = [];
-      for (const word of text.split(' ')) {
-        const longer = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
+      for (const word of text.split(gap)) {
+        const longer = lines.length ? `${lines[lines.length - 1]}${gap}${word}` : word;
         if (lines.length && DS.textWidth(longer) <= width) lines[lines.length - 1] = longer;
         else lines.push(word);
       }
@@ -266,7 +266,27 @@
       centred(ctx, text, viewW, y + 5, colour);
     }
 
-    function death(ctx, state, viewW, viewH) {
+    // How a run compares with the best: a line and its colour, or null.
+    function verdict({ place, best }) {
+      if (place === 1) return ['NEW BEST!', '#ffd768'];
+      if (place) return [`NUMBER ${place} OF YOUR BEST`, '#72b8b4'];
+      return best && [`BEST: ${DS.runWords(best).join(' - ')}`, '#8a94a1'];
+    }
+
+    // What the run was worth, from y down.
+    function result(ctx, ended, viewW, y) {
+      let at = y;
+      for (const said of [[DS.runWords(ended.run).join(' - '), PAPER], verdict(ended)]) {
+        if (!said) continue;
+        for (const line of wrap(said[0], viewW - 8, ' - ')) {
+          centred(ctx, line, viewW, at, said[1]);
+          at += 8;
+        }
+        at += 3;
+      }
+    }
+
+    function death(ctx, state, viewW, viewH, ended) {
       const shown = Math.min(1, Math.max(0, state.deadTime || 0) / 0.6);
       // Darkens in four steps, in keeping with the rest of the art.
       ctx.fillStyle = `rgba(16,17,27,${0.2 + (0.52 * Math.floor(shown * 4)) / 4})`;
@@ -284,15 +304,17 @@
       const under = top + 5 * scale + 12;
       centred(ctx, 'SPACE - TRY AGAIN', viewW, under, PAPER);
       centred(ctx, 'ESC - MAIN MENU', viewW, under + 11, '#8a94a1');
+      if (ended) result(ctx, ended, viewW, under + 27);
     }
 
-    function draw(ctx, state, viewW, viewH) {
+    // ended is what the death screen tells of the run: { run, place, best }, or nothing.
+    function draw(ctx, state, viewW, viewH, ended) {
       ctx.save();
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       ctx.imageSmoothingEnabled = false;
       const dead = state.mode === 'dead';
-      if (dead) death(ctx, state, viewW, viewH);
+      if (dead) death(ctx, state, viewW, viewH, ended);
       hearts(ctx, state.player);
       if (state.hasKey) ctx.drawImage(sprites.key, 6, 19);
       const floor = `FLOOR ${state.floor}`;

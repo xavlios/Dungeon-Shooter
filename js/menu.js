@@ -1,6 +1,6 @@
-// The title, the main menu and the pause menu. The first part is what they do: items, the
-// choice, questions, and what keys and the mouse make of them. It knows nothing of the page
-// or of drawing. The second part is where things stand on the screen and how they look.
+// The title, the main menu, the best runs and the pause menu. The first part is what they do:
+// items, the choice, questions, and what keys and the mouse make of them. It knows nothing of
+// the page or of drawing. The second part is where things stand on the screen and how they look.
 (function () {
   'use strict';
   const DS = window.DS = window.DS || {};
@@ -12,7 +12,8 @@
 
   const ITEMS = {
     title: [],
-    main: ['load', 'new', 'music', 'effects'],
+    main: ['load', 'new', 'best', 'music', 'effects'],
+    best: ['back'],
     pause: ['resume', 'save', 'load', 'music', 'effects', 'quit'],
   };
   const ANSWERS = ['yes', 'no'];
@@ -28,7 +29,7 @@
   // actions is what a menu can ask for:
   //   info() the save or null, hasProgress() would leaving lose something,
   //   save() and load() say whether it worked, newGame(), resume(), quit(),
-  //   volume({music, effects}), sound(name)
+  //   best() the best runs, best first, volume({music, effects}), sound(name)
   // The menu is open while menu.screen is not null.
   DS.createMenu = function (actions, volumes) {
     const menu = {
@@ -36,6 +37,7 @@
       asked: null, // the item that a question is about
       choice: null, // id of the item
       info: null, // the save, as last looked up
+      runs: [], // the best ones, as last looked up
       note: null, // {text, good, left} after saving
       volumes: { music: volumes.music, effects: volumes.effects },
       time: 0,
@@ -45,14 +47,19 @@
     const enabled = (id) => id !== 'load' || !!menu.info;
     const sound = (name) => actions.sound(name);
 
-    function refresh() {
+    function lookUp() {
       menu.info = actions.info();
+      if (menu.screen === 'best') menu.runs = actions.best();
+    }
+
+    function refresh() {
+      lookUp();
       if (!enabled(menu.choice)) menu.choice = items().find(enabled) || null;
     }
 
     function open(screen) {
       Object.assign(menu, { screen, asked: null, note: null, choice: null });
-      menu.info = actions.info();
+      lookUp();
       menu.choice = items().find(enabled) || null;
     }
 
@@ -114,11 +121,24 @@
       actions.resume();
     }
 
+    function showBest() {
+      sound('select');
+      open('best');
+    }
+
+    function leaveBest() {
+      sound('back');
+      open('main');
+      menu.choice = 'best';
+    }
+
     function choose(id) {
       if (!items().includes(id) || !enabled(id)) return;
       if (id === 'no') answerNo();
       else if (id === 'yes') leave(menu.asked);
       else if (id === 'resume') resume();
+      else if (id === 'best') showBest();
+      else if (id === 'back') leaveBest();
       else if (id === 'save') {
         const saved = actions.save();
         refresh();
@@ -147,6 +167,7 @@
       else if (menu.asked) {
         if (what === 'back') answerNo();
       } else if (menu.screen === 'pause') resume();
+      else if (menu.screen === 'best' && what === 'back') leaveBest();
       return true;
     }
 
@@ -190,15 +211,16 @@
   // ---- where things stand ----
 
   const LABELS = {
-    resume: 'RESUME', save: 'SAVE GAME', load: 'LOAD GAME', new: 'NEW GAME', music: 'MUSIC', effects: 'SOUNDS', quit: 'MAIN MENU', yes: 'YES', no: 'NO',
+    resume: 'RESUME', save: 'SAVE GAME', load: 'LOAD GAME', new: 'NEW GAME', best: 'BEST RUNS', back: 'BACK', music: 'MUSIC', effects: 'SOUNDS', quit: 'MAIN MENU', yes: 'YES', no: 'NO',
   };
+  const PLACES = 5; // on the board of the best runs
   const middle = (all, part) => Math.floor((all - part) / 2);
 
   // Everything for this menu in a view of this size: a panel with rows, each with its label
-  // and perhaps a bar. big is the size of the letters.
+  // and perhaps a bar, and above them the table of the best runs. big is the size of the letters.
   function layOut(menu, viewW, viewH, controlsH) {
     const big = viewW >= 300 && viewH >= 160 ? 2 : 1;
-    const out = { big, panel: null, heading: null, rows: [], logo: null };
+    const out = { big, panel: null, heading: null, table: null, rows: [], logo: null };
     if (menu.screen === 'title') {
       const h = Math.floor(viewH * 0.46);
       out.logo = { y: Math.max(4, Math.floor(viewH * 0.36 - h / 2)), h };
@@ -206,17 +228,22 @@
     }
     const rowH = big === 2 ? 16 : viewH >= 200 ? 14 : 11;
     const main = menu.screen === 'main';
+    const best = menu.screen === 'best';
     const list = menu.items();
     const headH = main && !menu.asked ? 0 : 5 * big + 9;
     const pad = 4;
-    const w = Math.min(viewW - 4, big === 2 ? 224 : 168);
-    const h = headH + pad * 2 + rowH * (menu.asked ? 1 : list.length);
+    const runH = big === 2 ? 14 : viewH >= 200 ? 12 : 9;
+    // With room for every place, however many are taken: BACK then stands below all the items
+    // of the main menu, and a double click on either does not hit the other as well.
+    const tableH = best ? runH * PLACES + 3 : 0;
+    const w = Math.min(viewW - 4, big === 1 ? 168 : best ? 280 : 224);
+    const h = headH + tableH + pad * 2 + rowH * (menu.asked ? 1 : list.length);
     let y = middle(viewH, h);
     // The answers come below LOAD GAME, so that a double click there does not answer as well.
     if (menu.asked && !main) y = middle(viewH, headH + pad * 2 + rowH * ITEMS.pause.length) + 3 * rowH;
-    if (main) {
-      // The lettering, the panel and the controls share the height. A question takes the
-      // place of the items, so that nothing jumps.
+    if (main || best) {
+      // The lettering, the panel and the controls share the height. A question or the best
+      // runs take the place of the items, so that nothing jumps.
       const itemsH = pad * 2 + rowH * ITEMS.main.length;
       const free = viewH - controlsH - 6 - itemsH;
       const gap = Math.min(10, Math.max(3, Math.floor(free * 0.08)));
@@ -229,10 +256,11 @@
     const x = middle(viewW, w);
     out.panel = { x, y, w, h };
     if (menu.asked) out.heading = QUESTIONS[menu.asked];
-    else if (!main) out.heading = 'PAUSED';
+    else if (!main) out.heading = best ? LABELS.best : 'PAUSED';
+    if (best) out.table = { x: x + 9, y: y + headH + pad, w: w - 18, rowH: runH };
     const textY = middle(rowH, 5 * big);
     list.forEach((id, i) => {
-      const row = { id, x: x + 3, y: y + headH + pad + i * rowH, w: w - 6, h: rowH };
+      const row = { id, x: x + 3, y: y + headH + tableH + pad + i * rowH, w: w - 6, h: rowH };
       if (menu.asked) {
         const each = Math.floor((w - 6) / 2);
         Object.assign(row, { x: x + 3 + i * each, y: y + headH + pad, w: each });
@@ -600,6 +628,30 @@
       if (text) write(ctx, text, row.x + row.w - 4 - DS.textWidth(text), row.textY + middle(5 * big, 5), detail.colour);
     }
 
+    // The best runs in columns, with the largest letters and the most words that fit.
+    function table(ctx, runs, { x, y, w, rowH }, big, viewW) {
+      if (!runs.length) {
+        centred(ctx, 'NO RUNS YET', viewW, y + middle(rowH * PLACES, 5 * big), GREY, big);
+        return;
+      }
+      const full = runs.map((run, i) => [String(i + 1), ...DS.runWords(run)]);
+      const bare = runs.map((run, i) => [String(i + 1), String(run.floor), String(run.kills), DS.clockText(run.time)]);
+      const [cells, scale, widths] = [[full, big], [full, 1], [bare, 1]]
+        .map(([rows, size]) => [rows, size, rows[0].map((_, n) => Math.max(...rows.map((r) => DS.textWidth(r[n]))) * size)])
+        .find(([, size, wide], i) => i === 2 || wide.reduce((a, b) => a + b) + 3 * 7 * size <= w);
+      const gap = Math.floor((w - widths.reduce((a, b) => a + b)) / 3);
+      cells.forEach((row, i) => {
+        let left = x;
+        row.forEach((text, n) => {
+          // Kills and time end in line, place and floor begin in line.
+          const right = n === 3 ? x + w : left + widths[n];
+          const at = n < 2 ? left : right - DS.textWidth(text) * scale;
+          write(ctx, text, at, y + i * rowH + middle(rowH, 5 * scale), i === 0 ? GOLD : n === 0 ? GREY : PAPER, scale);
+          left += widths[n] + gap;
+        });
+      });
+    }
+
     function panel(ctx, menu, layout, viewW) {
       const { x, y, w, h } = layout.panel;
       const { big } = layout;
@@ -609,11 +661,12 @@
         ctx.fillStyle = '#852c3f';
         ctx.fillRect(x + 6, y + 5 * big + 8, w - 12, 1);
       }
+      if (layout.table) table(ctx, menu.runs, layout.table, big, viewW);
       for (const row of layout.rows) drawRow(ctx, menu, row, big);
     }
 
-    // map is what lies behind the title and the main menu; the pause menu goes over a game
-    // that is drawn already. pointer is where the mouse is, or null.
+    // map is what lies behind the title, the main menu and the best runs; the pause menu
+    // goes over a game that is drawn already. pointer is where the mouse is, or null.
     function draw(ctx, menu, map, viewW, viewH, dt, pointer) {
       const layout = layoutOf(menu, viewW, viewH);
       ctx.save();

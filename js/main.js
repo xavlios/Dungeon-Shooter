@@ -19,6 +19,7 @@
   let storage = null;
   try { storage = window.localStorage; } catch { /* the game goes on without saves */ }
   const store = DS.createStore(storage);
+  const board = DS.createBoard(storage);
   const sound = DS.createSound();
 
   // ---- window size ----
@@ -208,7 +209,7 @@
   let acted = false;
 
   function drawHint() {
-    if (hintLeft <= 0) return;
+    if (hintLeft <= 0 || dead) return; // in a low view it would lie on what the death screen says
     // Fade in four steps, in keeping with the rest of the art.
     lowCtx.globalAlpha = Math.max(0, Math.min(1, Math.ceil((hintLeft / 0.8) * 4) / 4));
     controls.draw(lowCtx, view.w, view.h - 8);
@@ -235,6 +236,7 @@
 
   const menu = DS.createMenu({
     info: () => store.info(),
+    best: () => board.list(),
     // Another tab can have wiped or replaced the save of this run.
     hasProgress: () => state.time !== savedAt || (kept && !store.holdsMine()),
     save() {
@@ -293,18 +295,25 @@
     hushed = paused;
     if (menu.screen === 'title') return; // no sound is allowed yet
     let next = 'floor';
-    if (menu.screen === 'main') next = 'menu';
+    if (menu.screen === 'main' || menu.screen === 'best') next = 'menu';
     else if (state.mode === 'dead') next = null;
     else if (state.doors.some((d) => d.sealed) && state.enemies.some((e) => e.type === 'boss')) next = 'boss';
     if (next !== song) sound.music(next);
     song = next;
   }
 
-  // The save goes in the same frame as the player's life. A new run after a death begins
-  // without anything to lose.
+  let ended = null; // the last run that ended in death: { run, place, best }
+
+  // In the same frame as the player's life the save goes, and the run is put on the board.
+  // A new run after a death begins without anything to lose.
   function watchDeath() {
     const now = state.mode === 'dead';
-    if (now && !dead) store.clear();
+    if (now && !dead) {
+      store.clear();
+      const run = DS.runOf(state);
+      const place = board.add(run);
+      ended = { run, place, best: board.list()[0] || null };
+    }
     if (!now && dead) {
       savedAt = state.time;
       kept = false;
@@ -313,7 +322,7 @@
   }
 
   menu.open('title');
-  DS.running = { state, menu, sound, store };
+  DS.running = { state, menu, sound, store, board };
 
   // ---- the card between floors ----
   // Painting a new map takes a moment. A card covers it: it is on the screen before the
@@ -375,7 +384,7 @@
     camera = DS.cameraFor(state, view.w, view.h);
     if (!mouse) aim();
     renderer.draw(lowCtx, state, camera, view.w, view.h, at);
-    hud.draw(lowCtx, state, view.w, view.h);
+    hud.draw(lowCtx, state, view.w, view.h, ended);
   }
 
   function play(dt) {

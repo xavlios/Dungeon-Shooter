@@ -96,6 +96,8 @@ window.DS = window.DS || {};
     });
     // Floor 1 is always a new run: full health and an ordinary gun.
     if (floor === 1) {
+      state.kills = 0;
+      state.began = state.time;
       state.upgrades = [];
       state.drawnMoves = null;
     }

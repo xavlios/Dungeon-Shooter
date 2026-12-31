@@ -341,6 +341,7 @@ window.DS = window.DS || {};
     enemy.hurt = CFG.enemyFlash;
     if (enemy.hp > 0) return;
     state.enemies = state.enemies.filter((e) => e !== enemy);
+    if (!enemy.summoned) state.kills++; // a king could raise them for ever
     addEffect(state, 'poof', enemy.x, enemy.y, 0, CFG.poofLife);
     hear(state, enemy.type === 'boss' ? 'bossDie' : 'kill');
     if (enemy.type === 'boss') DS.boss.fell(state);

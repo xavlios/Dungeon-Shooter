@@ -226,6 +226,8 @@ window.DS = window.DS || {};
   const RUN = {
     randomFloors: yesNo,
     time: TIME,
+    began: simple('a time that has been', (v, { time }) => isWithin(v, 0, time)),
+    kills: whole(0, LONG),
     floor: whole(1, 1e6),
     hasKey: yesNo,
     missed: SOON,
@@ -326,6 +328,9 @@ window.DS = window.DS || {};
     };
   }
 
+  // Saves from before the best runs know neither of these. With only one, a save is damaged.
+  const withTally = (run) => (Object.hasOwn(run, 'kills') || Object.hasOwn(run, 'began') ? run : { ...run, kills: 0, began: 0 });
+
   // A new state from a snapshot. Throws at anything wrong with it.
   function build(data) {
     must(isRecord(data) && Object.hasOwn(data, 'version') && data.version === VERSION, 'the version');
@@ -337,7 +342,7 @@ window.DS = window.DS || {};
     const state = DS.createState(DS.createMap(map.grid, map));
     checkMap(state.map);
     state.random = DS.createRng(seed);
-    readFields(RUN, run, state, state);
+    readFields(RUN, withTally(run), state, state);
     checkRun(state);
     return state;
   }

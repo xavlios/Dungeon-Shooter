@@ -51,6 +51,8 @@ window.DS = window.DS || {};
       map,
       randomFloors: false, // createRun: does every floor get a map of its own?
       time: 0,
+      began: 0, // the time when the run began: a restart after death does not reset the time
+      kills: 0, // in this run, summoned enemies left out
       player: {
         x: map.spawn.x,
         y: map.spawn.y,
